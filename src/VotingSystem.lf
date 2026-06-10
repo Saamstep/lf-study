@@ -1,0 +1,31 @@
+// ======== VotingSystem.lf ========
+// * LF FBW Sidestick Voting System
+// * Fly with w/s or up/down, z to center, q to quit.
+target C {
+  keepalive: true,
+  cmake-include: ["curses.cmake"]
+}
+
+import KeyboardInput from "lib/KeyboardInput.lf"
+import SidestickChannel, FlightComputer, Actuator from "lib/Voting.lf"
+
+main reactor VotingSystem {
+  kbd = new KeyboardInput(exit_key=113)  // 'q' quits
+
+  c1 = new SidestickChannel(id=1, noise_seed=1001, delay_seed=11, mean_delay = 5 ms, jitter = 0 ms)
+  c2 = new SidestickChannel(id=2, noise_seed=2002, delay_seed=22, mean_delay = 5 ms, jitter = 0 ms)
+  c3 = new SidestickChannel(id=3, noise_seed=3003, delay_seed=33, mean_delay = 5 ms, jitter = 0 ms)
+
+  fc = new FlightComputer()
+  act = new Actuator()  // prints CSV telemetry to stdout
+
+  kbd.key -> c1.key     // send each keystroke to all three channels (one pilot, three sensors)
+  kbd.key -> c2.key
+  kbd.key -> c3.key
+
+  c1.cmd -> fc.ch1
+  c2.cmd -> fc.ch2
+  c3.cmd -> fc.ch3
+
+  fc.voted -> act.voted
+}

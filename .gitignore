@@ -1,0 +1,18 @@
+# Configuration
+.vscode
+
+# Misc Generated Artifacts
+*.md
+*.log
+.DS_STORE
+*.lock
+
+# Build Files
+build
+fed-gen
+
+# Python Env
+plotter/.venv
+
+# Docs
+!README.md

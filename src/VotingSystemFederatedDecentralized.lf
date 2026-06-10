@@ -1,0 +1,43 @@
+// ======== VotingSystemFederatedDecentralized.lf ========
+// * Federated voter, decentralized coordination. Uses:
+//   * @maxwait(15 ms)      voter waits for all 3 channels before advancing
+//   * @absent_after(50 ms) a silent channel is absent after this, voter degrades
+//   * deadline(80 ms)      on the Actuator (in lib/Voting.lf)
+// * To increase the delay/jitter high you may need to adjust @maxwait.
+// * Fly with w/s, z to center, q to quit. [ ] mean delay, , . jitter, o p overrun.
+target C {
+  keepalive: true,
+  cmake-include: ["curses.cmake"],
+  coordination: decentralized
+}
+
+import KeyboardInput from "lib/KeyboardInput.lf"
+import SidestickChannel, FlightComputer, Actuator from "lib/Voting.lf"
+
+federated reactor VotingSystemFederatedDecentralized {
+  kbd = new KeyboardInput(exit_key=113)  // 'q' quits the whole federation
+
+  c1 = new SidestickChannel(id=1, noise_seed=1001, delay_seed=11, mean_delay = 20 ms, jitter = 5 ms)
+  c2 = new SidestickChannel(id=2, noise_seed=2002, delay_seed=22, mean_delay = 20 ms, jitter = 5 ms)
+  c3 = new SidestickChannel(id=3, noise_seed=3003, delay_seed=33, mean_delay = 20 ms, jitter = 5 ms)
+
+  // voter waits up to this for all three channels before advancing
+  @maxwait(15 ms)
+  fc = new FlightComputer()
+  act = new Actuator()
+
+  kbd.key ~> c1.key  // Keyboard broadcast over physical connections (no time coordination needed).
+  kbd.key ~> c2.key
+  kbd.key ~> c3.key
+  kbd.key ~> fc.key
+
+  // Sensor data path: a silent channel is declared absent after 50 ms (> 1 cycle).
+  @absent_after(50 ms)
+  c1.cmd -> fc.ch1
+  @absent_after(50 ms)
+  c2.cmd -> fc.ch2
+  @absent_after(50 ms)
+  c3.cmd -> fc.ch3
+
+  fc.voted -> act.voted
+}

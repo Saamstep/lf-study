@@ -1,0 +1,14 @@
+[package]
+name = "lf-study"
+version = "0.1.0"
+
+[[app]]
+name = "Main"
+main = "src/VotingSystem.lf"
+target = "C"
+platform = "Native"
+
+[app.properties]
+fast = false
+
+[dependencies]

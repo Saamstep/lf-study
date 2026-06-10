@@ -1,0 +1,108 @@
+#!/bin/bash -l
+# Launcher for federated VotingSystemFederatedDecentralized.lf Lingua Franca program.
+# Uncomment to specify to behave as close as possible to the POSIX standard.
+# set -o posix
+
+# Enable job control
+set -m
+shopt -s huponexit
+
+# Set a trap to kill all background jobs on error or control-C
+# Use two distinct traps so we can see which signal causes this.
+cleanup() {
+    if [ "$EXITED_SUCCESSFULLY" = true ] ; then
+        exit 0
+    else
+        printf "Killing federate %s.\n" ${pids[*]}
+        # The || true clause means this is not an error if kill fails.
+        kill ${pids[@]} || true
+        printf "#### Killing RTI %s.\n" ${RTI}
+        kill ${RTI} || true
+        exit 1
+    fi
+}
+
+trap 'cleanup; exit' EXIT
+
+# Create a random 48-byte text ID for this federation.
+# The likelihood of two federations having the same ID is 1/16,777,216 (1/2^24).
+FEDERATION_ID=`openssl rand -hex 24`
+echo "Federate VotingSystemFederatedDecentralized in Federation ID '$FEDERATION_ID'"
+# Launch the federates:
+#### Host is localhost
+echo "#### Launching the runtime infrastructure (RTI)."
+# The RTI is started first to allow proper boot-up
+# before federates will try to connect.
+# The RTI will be brought back to foreground
+# to be responsive to user inputs after all federates
+# are launched.
+if [ "$1" = "-l" ]; then
+/Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/RTI -i ${FEDERATION_ID} \
+                        -n 6 \
+                        -c init \
+exchanges-per-interval 10 \ >& RTI.log &
+else
+/Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/RTI -i ${FEDERATION_ID} \
+                        -n 6 \
+                        -c init \
+exchanges-per-interval 10 \ &
+fi
+# Store the PID of the RTI
+RTI=$!
+# Wait for the RTI to boot up before
+# starting federates (this could be done by waiting for a specific output
+# from the RTI, but here we use sleep)
+sleep 1
+echo "#### Launching the federate federate__kbd."
+if [ "$1" = "-l" ]; then
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__kbd -i $FEDERATION_ID >& federate__kbd.log &
+else
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__kbd -i $FEDERATION_ID &
+fi
+pids[0]=$!
+echo "#### Launching the federate federate__c1."
+if [ "$1" = "-l" ]; then
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__c1 -i $FEDERATION_ID >& federate__c1.log &
+else
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__c1 -i $FEDERATION_ID &
+fi
+pids[1]=$!
+echo "#### Launching the federate federate__c2."
+if [ "$1" = "-l" ]; then
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__c2 -i $FEDERATION_ID >& federate__c2.log &
+else
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__c2 -i $FEDERATION_ID &
+fi
+pids[2]=$!
+echo "#### Launching the federate federate__c3."
+if [ "$1" = "-l" ]; then
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__c3 -i $FEDERATION_ID >& federate__c3.log &
+else
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__c3 -i $FEDERATION_ID &
+fi
+pids[3]=$!
+echo "#### Launching the federate federate__fc."
+if [ "$1" = "-l" ]; then
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__fc -i $FEDERATION_ID >& federate__fc.log &
+else
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__fc -i $FEDERATION_ID &
+fi
+pids[4]=$!
+echo "#### Launching the federate federate__act."
+if [ "$1" = "-l" ]; then
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__act -i $FEDERATION_ID >& federate__act.log &
+else
+    /Users/samstep/Documents/projects/lf-study/fed-gen/VotingSystemFederatedDecentralized/bin/federate__act -i $FEDERATION_ID &
+fi
+pids[5]=$!
+echo "#### Bringing the RTI back to foreground so it can receive Control-C."
+fg %1
+echo "RTI has exited. Wait for federates to exit."
+# Wait for launched processes to finish.
+# The errors are handled separately via trap.
+for pid in "${pids[@]}"
+do
+    wait $pid || exit $?
+done
+echo "All done."
+EXITED_SUCCESSFULLY=true

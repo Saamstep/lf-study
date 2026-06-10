@@ -1,0 +1,113 @@
+// ======== KeyboardInput.lf ======== 
+// * ncurses keyboard reader. A background thread reads keys and schedules the
+// * `keypress` action, sent on `key`. `exit_key` stops the program.
+// * Uses newterm() on /dev/tty so stdout stays free for the CSV output.
+// * Adapted from the Lingua Franca keyboard example.
+target C
+
+preamble {=
+  // Guard so the type isn't defined twice in a federated build.
+  #ifndef KEYBOARD_INPUT_PREAMBLE_H
+  #define KEYBOARD_INPUT_PREAMBLE_H
+  typedef struct keyboard_input_t {
+    void* keypress;  // the physical action
+    int exit_key;    // key that stops the program
+  } keyboard_input_t;
+  #endif  // KEYBOARD_INPUT_PREAMBLE_H
+=}
+
+reactor KeyboardInput(exit_key: int = 0) {
+  output key: int
+  physical action keypress: int
+
+  preamble {=
+    #include "platform.h"
+    #include <curses.h>
+    #include <signal.h>
+    #include <stdio.h>
+
+    // curses screen + terminal on /dev/tty.
+    static FILE* g_kbd_tty = NULL;
+    static SCREEN* g_kbd_screen = NULL;
+
+    // Read keys until EOF; schedule a keypress action for each one.
+    void* read_input(void* keyboard_input) {
+      int c;
+      while ((c = getch()) != EOF) {
+        if (c == ((keyboard_input_t*)keyboard_input)->exit_key) {
+          lf_request_stop();
+          break;
+        }
+        lf_schedule_copy(((keyboard_input_t*)keyboard_input)->keypress, 0, &c, 1);
+      }
+      return NULL;
+    }
+
+    // Send lf_print output to the curses terminal instead of stdout.
+    void print_to_terminal(const char* format, va_list args) {
+      static int line_count = 1;
+      move(line_count++, 0);
+      vwprintw(stdscr, format, args);
+      refresh();
+      if (line_count >= getmaxy(stdscr)) line_count = 1;
+    }
+
+    // Orderly shutdown upon control-c.
+    void sig_handler(int sig) {
+      lf_request_stop();
+    }
+  =}
+
+  reaction(startup) -> keypress {=
+    // Start curses on /dev/tty so stdout stays free for the CSV.
+    g_kbd_tty = fopen("/dev/tty", "r+");
+    if (g_kbd_tty == NULL) {
+      lf_print_error_and_exit("KeyboardInput: cannot open /dev/tty for the keyboard.");
+    }
+    g_kbd_screen = newterm(NULL, g_kbd_tty, g_kbd_tty);
+    if (g_kbd_screen == NULL) {
+      lf_print_error_and_exit("KeyboardInput: newterm() failed (no terminal?).");
+    }
+    cbreak();              // Disable line buffering.
+    noecho();              // Disable automatic echoing of typed characters.
+    keypad(stdscr, TRUE);  // Enable special keys (arrows etc.).
+
+    move(0, 0);
+    if (self->exit_key != 0) {
+      printw("Type %c to exit.\n", self->exit_key);
+    }
+    refresh();
+
+    // Route lf_print through the curses-managed terminal.
+    lf_register_print_function(print_to_terminal, LOG_LEVEL_ALL);
+
+    if (signal(SIGINT, sig_handler) == SIG_ERR) {
+      lf_print_warning("Failed to register signal handler. After exit, may have to reset terminal using 'reset'.");
+    }
+
+    static keyboard_input_t keyboard_input;
+    keyboard_input.keypress = keypress;
+    keyboard_input.exit_key = self->exit_key;
+
+    // Start the thread that listens for key presses.
+    lf_thread_t thread_id;
+    lf_thread_create(&thread_id, &read_input, &keyboard_input);
+  =}
+
+  reaction(keypress) -> key {=
+    lf_set(key, keypress->value);
+  =}
+
+  reaction(shutdown) {=
+    endwin();
+    if (g_kbd_screen != NULL) {
+      delscreen(g_kbd_screen);
+      g_kbd_screen = NULL;
+    }
+    if (g_kbd_tty != NULL) {
+      fclose(g_kbd_tty);
+      g_kbd_tty = NULL;
+    }
+    lf_register_print_function(NULL, -1);
+  =}
+}
