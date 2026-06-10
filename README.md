@@ -9,11 +9,12 @@ Fly-By-Wire backup control system.
   [installation guide](https://www.lf-lang.org/docs/installation/). `lfc` brings the C
   runtime (reactor-c).
 - **The RTI** (Run-Time Infrastructure) on your `PATH` — required only for the federated
-  run. Build it from `core/federated/RTI` in the fetched reactor-c sources.
+  run. This should be installed from the LF installer above.
 - **A C toolchain** — `cc`/`clang` and `cmake` (used by the generated C build).
 - **[`uv`](https://docs.astral.sh/uv/)** — runs the Python plotter. It resolves the
   plotter's dependencies (matplotlib, numpy, pandas) automatically from
-  `plotter/pyproject.toml` on first run; no manual `pip install` needed.
+  `plotter/pyproject.toml` on first run; no manual `pip install` needed. uv was used 
+  here for convinience of accessing a python binary.
 
 ## Getting Started
 
